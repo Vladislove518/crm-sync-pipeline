@@ -1,41 +1,41 @@
-# CRM Sync Pipeline: Bitrix24 -> Email Platforms
+# CRM Sync Pipeline: Битрикс24 -> email-платформы
 
-A nightly sync that takes deals and contacts from Bitrix24 CRM and updates customer profiles in the
-email marketing platforms (Altcraft, later Mindbox), so trigger campaigns always work on fresh data.
-In production it syncs 8,000+ contacts per run with no manual exports.
+Ночная синхронизация: берёт сделки и контакты из Битрикс24 и обновляет профили клиентов
+в платформах email-маркетинга (Altcraft, потом Mindbox), чтобы триггерные рассылки всегда работали на свежих данных.
+В проде за один запуск синхронизирует 8 000+ контактов без ручных выгрузок.
 
-> Demo copy of a project that runs in production. Keys, client data and company names are removed,
-> so it won't run as is. The working repos are private, I can show them on a call.
+> Демо-копия проекта, который работает в проде. Ключи, данные клиентов и названия компаний убраны,
+> поэтому как есть он не запустится. Рабочие репозитории приватные, могу показать на созвоне.
 
-## How it works
+## Как устроено
 
 ```
-bitrix_client.py   paginated REST API reads with retries (rate limits, dropped connections),
-                   live dictionaries of pipelines, stages, sources and list fields
+bitrix_client.py   постраничное чтение REST API с повторами (лимиты, обрывы соединения),
+                   живые справочники воронок, стадий, источников и списочных полей
       |
-mapping.py         deal + contact -> platform profile: stage, pipeline, amount, source, manager,
-                   dates, phone normalization, list fields
+mapping.py         сделка + контакт -> профиль платформы: стадия, воронка, сумма, источник, менеджер,
+                   даты, нормализация телефона, списочные поля
       |
-sync.py            update existing profiles (match by email) and add new ones with triggers
-sync_mindbox.py    disabled, so a new contact doesn't get a welcome chain by mistake;
-                   parallel workers for the second platform
+spa_questionnaire.py   анкета регистрации на мероприятие (смарт-процесс) -> поля профиля
       |
-known_emails_store.py   remembers what was already sent
+sync.py            обновляет существующие профили (по email) и добавляет новые с триггерами
+sync_mindbox.py    то же для Mindbox, в несколько потоков
+      |
+known_emails_store.py   помнит, кого уже отправляли
 ```
 
-## Engineering details
+## Технические детали
 
-- Dry run first: `--dry-run --limit 50` shows exactly what would be sent.
-- Offline tests: with fake data (`test_offline.py`): no real credentials needed.
-- Safe unsubscribes: a bug where the sync re-subscribed people who had unsubscribed was found
-  and fixed; unsubscribe status is never overwritten from the CRM.
-- Scheduled with GitHub Actions cron, later moved to a VPS cron job.
+- Сначала пробный прогон: `--dry-run --limit 50` показывает, что именно уйдёт.
+- Офлайн-тесты на фейковых данных (`test_offline.py`), реальные доступы не нужны.
+- Отписки не ломаются: подписку ставим только новым контактам, статус отписки из CRM никогда не перезаписывается.
+- Запуск по cron в GitHub Actions, потом перенесён на cron своего сервера.
 
-## Stack
+## Стек
 
 Python, requests, Bitrix24 REST API, Altcraft API, Mindbox API, GitHub Actions.
 
-## Run locally
+## Локальный запуск
 
 ```bash
 pip install -r requirements.txt
