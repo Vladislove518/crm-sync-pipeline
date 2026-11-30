@@ -1,0 +1,12 @@
+.env
+venv/
+__pycache__/
+*.pyc
+sync.log
+export_*.csv
+export_full_*.csv
+*_raw.json
+deal_*.json
+userfields_*.json
+activity_checkpoint.json
+known_emails.json

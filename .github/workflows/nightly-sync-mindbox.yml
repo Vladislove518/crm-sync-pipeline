@@ -1,0 +1,59 @@
+name: Ночной синк Bitrix24 -> Mindbox
+
+on:
+  # Расписание - во внешнем cron-job.org (см. nightly-sync.yml, тот же
+  # принцип и тот же риск "тихой" остановки, если cron-job.org сам
+  # отвалится - тогда синк молчит без единого запуска). Встроенный
+  # GitHub schedule не используем, чтобы не задваивать запуски, как
+  # получилось с Altcraft (нашли и разобрали 2026-10-15). Планируется
+  # несколько запусков в сутки (не раз в ночь, как у Altcraft) - это
+  # настраивается во внешнем кроне, не здесь.
+  workflow_dispatch:
+
+jobs:
+  sync:
+    # Выключен: в проде синк запускается по cron на своём сервере.
+    # Чтобы запускать из GitHub Actions, убрать `if: false`.
+    if: false
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Скачать код репозитория
+        uses: actions/checkout@v4
+
+      - name: Установить Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Установить зависимости
+        run: pip install -r requirements.txt
+
+      - name: Запустить синк
+        env:
+          BITRIX_WEBHOOK_URL: ${{ secrets.BITRIX_WEBHOOK_URL }}
+          BITRIX_CATEGORY_IDS: ${{ secrets.BITRIX_CATEGORY_IDS }}
+          MINDBOX_BASE_URL: ${{ secrets.MINDBOX_BASE_URL }}
+          MINDBOX_ENDPOINT_ID: ${{ secrets.MINDBOX_ENDPOINT_ID }}
+          MINDBOX_SECRET_KEY: ${{ secrets.MINDBOX_SECRET_KEY }}
+          MINDBOX_OPERATION: ${{ secrets.MINDBOX_OPERATION }}
+        run: python sync_mindbox.py
+
+      - name: Уведомить в Telegram
+        if: always()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          STATUS: ${{ job.status }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "$STATUS" = "success" ]; then
+            TEXT="✅ Все ок - Маиндбокс"
+          else
+            TEXT="❌ Ошибка (Маиндбокс): $RUN_URL"
+          fi
+          curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            -d "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "text=${TEXT}"

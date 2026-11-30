@@ -1,0 +1,69 @@
+name: Ночной синк Bitrix24 -> Altcraft (ОТКЛЮЧЁН)
+
+on:
+  # Расписание живёт во внешнем cron-job.org (дёргает workflow_dispatch
+  # через GitHub API) - он сейчас настроен и реально работает (видно по
+  # истории запусков: срабатывает секунда в секунду каждый день). Встроенный
+  # GitHub schedule не используем намеренно - раньше оба источника стояли
+  # одновременно и Altcraft синкался 2 раза за ночь (нашли и разобрали
+  # 2026-10-15). workflow_dispatch - единственный триггер, под него и
+  # заточен cron-job.org.
+  #
+  # Раньше (до 2026-08) здесь уже был похожий внешний cron без встроенного
+  # schedule, и его настройка оказалась недоведена до конца - синк молчал
+  # 2 недели (21 июля - 5 августа). Если снова начнутся долгие беззвучные
+  # паузы - первым делом проверить, жив ли cron-job.org job.
+  workflow_dispatch:
+
+jobs:
+  sync:
+    # отключён 2026-11-19 (автор: «отключи альткрафт синк, тут все» - всё
+    # переехало в Mindbox). cron-job.org может ещё дёргать запуск - job сразу
+    # пропускается, ничего в Altcraft не пишет и минут не тратит. Включить
+    # обратно - убрать строку `if: false`.
+    if: false
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Скачать код репозитория
+        uses: actions/checkout@v4
+
+      - name: Установить Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Установить зависимости
+        run: pip install -r requirements.txt
+
+      - name: Запустить синк
+        env:
+          BITRIX_WEBHOOK_URL: ${{ secrets.BITRIX_WEBHOOK_URL }}
+          BITRIX_CATEGORY_IDS: ${{ secrets.BITRIX_CATEGORY_IDS }}
+          ALTCRAFT_BASE_URL: ${{ secrets.ALTCRAFT_BASE_URL }}
+          ALTCRAFT_TOKEN: ${{ secrets.ALTCRAFT_TOKEN }}
+          ALTCRAFT_DB_ID: ${{ secrets.ALTCRAFT_DB_ID }}
+        run: python sync.py
+
+      # if: always() - шлём уведомление в любом случае, даже если упал
+      # более ранний шаг (checkout, pip install), а не только сам sync.py.
+      # Именно "тихий" провал без единого сигнала и стоил нам 2 недель
+      # простоя - теперь любой исход виден сразу.
+      - name: Уведомить в Telegram
+        if: always()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          STATUS: ${{ job.status }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "$STATUS" = "success" ]; then
+            TEXT="✅ Все ок - Альткрафт"
+          else
+            TEXT="❌ Ошибка (Альткрафт): $RUN_URL"
+          fi
+          curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            -d "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "text=${TEXT}"
